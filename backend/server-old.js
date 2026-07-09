@@ -3,10 +3,18 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
+console.error("=== SERVER STARTING ===");
+
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+
+// Debug middleware
+app.use((req, res, next) => {
+  console.error(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+  next();
+});
 
 app.get("/", (req, res) => {
   res.send("Backend is running");
@@ -19,20 +27,33 @@ app.get("/health", (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
+
 app.get("/api/items", async (req, res) => {
   try {
+    console.error("[/api/items] Attempting to query database...");
+    console.error("[/api/items] Pool config:", {
+      host: process.env.DB_HOST,
+      port: process.env.DB_PORT,
+      user: process.env.DB_USER,
+      database: process.env.DB_NAME
+    });
+    
     const result = await pool.query(
       "SELECT * FROM items ORDER BY id ASC"
     );
+    console.error("[/api/items] Query successful, rows:", result.rowCount);
     res.json(result.rows);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Internal Server Error" });
+    console.error("[/api/items] Error:", {
+      message: err.message,
+      code: err.code,
+      detail: err.detail,
+      errno: err.errno
+    });
+    res.status(500).json({ error: "Internal Server Error", details: err.message });
   }
 });
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+
 app.get("/test-db", async (req, res) => {
   try {
     const result = await pool.query("SELECT NOW()");
@@ -150,3 +171,16 @@ app.delete("/api/items/:id", async (req, res) => {
   }
 
 });
+
+// Global error handler
+app.use((err, req, res, next) => {
+  console.error("=== GLOBAL ERROR ===", err);
+  res.status(500).json({ error: "Internal Server Error", message: err.message });
+});
+
+app.listen(PORT, () => {
+  console.error(`Server running on port ${PORT}`);
+});
+
+// Keep server alive
+setInterval(() => {}, 1000);
