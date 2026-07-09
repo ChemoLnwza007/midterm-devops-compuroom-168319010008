@@ -1,0 +1,96 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: compuroom
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+        cache: 'npm'
+
+    - name: Install backend dependencies
+      working-directory: ./backend
+      run: npm install
+
+    - name: Install frontend dependencies
+      working-directory: ./frontend
+      run: npm install
+
+    - name: Build frontend
+      working-directory: ./frontend
+      run: npm run build
+
+    - name: Wait for PostgreSQL
+      run: |
+        until pg_isready -h localhost -p 5432; do
+          echo 'Waiting for PostgreSQL...'
+          sleep 1
+        done
+
+    - name: Setup database
+      env:
+        PGHOST: localhost
+        PGUSER: postgres
+        PGPASSWORD: password
+        PGDATABASE: compuroom
+      run: |
+        psql -c "CREATE TABLE IF NOT EXISTS items (
+          id SERIAL PRIMARY KEY,
+          name VARCHAR(255) NOT NULL,
+          description TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );"
+
+    - name: Test backend API
+      working-directory: ./backend
+      env:
+        DB_HOST: localhost
+        DB_PORT: 5432
+        DB_USER: postgres
+        DB_PASSWORD: password
+        DB_NAME: compuroom
+        PORT: 3000
+      run: |
+        node server.js &
+        sleep 2
+        curl -f http://localhost:3000/health || exit 1
+        curl -f http://localhost:3000/api/items || exit 1
+        echo "API tests passed!"
+
+    - name: Docker Build
+      run: docker compose build
+      continue-on-error: true
+
+    - name: Summary
+      run: |
+        echo "✅ CI Pipeline Complete"
+        echo "- Backend dependencies installed"
+        echo "- Frontend built successfully"
+        echo "- Database setup completed"
+        echo "- API health check passed"
