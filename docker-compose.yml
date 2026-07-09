@@ -1,0 +1,29 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16
+    container_name: compuroom-db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: compuroom
+    ports:
+      - "5432:5432"
+
+  backend:
+    build: ./backend
+    container_name: compuroom-backend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - db
+
+  frontend:
+    build: ./frontend
+    container_name: compuroom-frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend   
